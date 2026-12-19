@@ -1,10 +1,11 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   getAuth,
   onAuthStateChanged,
   signInWithPopup,
   signOut,
+  type Auth,
   type User,
 } from 'firebase/auth';
 import {
@@ -14,6 +15,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getFirestore,
   limit,
   orderBy,
   query,
@@ -21,8 +23,8 @@ import {
   setDoc,
   updateDoc,
   where,
+  type Firestore,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 import type {
   CuisineProfile,
   DailyContext,
@@ -31,14 +33,53 @@ import type {
   NutritionSwap,
 } from './clinicalTypes.ts';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestoreInstance();
-export const auth = getAuth(app);
+interface FirebaseAppletConfig {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId?: string;
+  firestoreDatabaseId?: string;
+}
+
+// Optional gitignored local config fallback (used in AI Studio preview when env vars are not set).
+// Fresh GitHub clones omit firebase-applet-config.json and configure VITE_FIREBASE_* via .env.
+const localConfigModules = import.meta.glob<{ default: FirebaseAppletConfig }>(
+  '../../firebase-applet-config.json',
+  { eager: true },
+);
+const localConfig: FirebaseAppletConfig = Object.values(localConfigModules)[0]?.default ?? {};
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || localConfig.apiKey || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || localConfig.authDomain || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || localConfig.projectId || '',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || localConfig.storageBucket || '',
+  messagingSenderId:
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || localConfig.messagingSenderId || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || localConfig.appId || '',
+};
+
+const firestoreDatabaseId =
+  import.meta.env.VITE_FIREBASE_DATABASE_ID || localConfig.firestoreDatabaseId || '(default)';
+
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId,
+);
+
+const app: FirebaseApp | null = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
+export const db: Firestore | null = app ? getFirestore(app, firestoreDatabaseId) : null;
+export const auth: Auth | null = app ? getAuth(app) : null;
 const googleProvider = new GoogleAuthProvider();
 
-import { getFirestore } from 'firebase/firestore';
-function getFirestoreInstance() {
-  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+function requireFirestore(): Firestore {
+  if (!db) {
+    throw new Error(
+      'Firebase is not configured. Set VITE_FIREBASE_* variables in your .env file.',
+    );
+  }
+  return db;
 }
 
 export enum OperationType {
@@ -72,16 +113,17 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null,
 ): never {
+  const currentUser = auth?.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -96,7 +138,7 @@ export function handleFirestoreError(
 // Mandatory startup connectivity check against Firestore server
 let connectionChecked = false;
 export async function testConnection(): Promise<void> {
-  if (connectionChecked) return;
+  if (connectionChecked || !db) return;
   connectionChecked = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
@@ -110,11 +152,17 @@ export async function testConnection(): Promise<void> {
 export { onAuthStateChanged, type User };
 
 export async function signInWithGoogle(): Promise<User> {
+  if (!auth) {
+    throw new Error(
+      'Firebase Auth is not configured. Add VITE_FIREBASE_* environment variables to enable sign-in.',
+    );
+  }
   const credential = await signInWithPopup(auth, googleProvider);
   return credential.user;
 }
 
 export async function signOutUser(): Promise<void> {
+  if (!auth) return;
   await signOut(auth);
 }
 
@@ -132,7 +180,7 @@ export async function ensureUserProfile(
   >,
 ): Promise<void> {
   const profilePath = `users/${uid}`;
-  const profileRef = doc(db, 'users', uid);
+  const profileRef = doc(requireFirestore(), 'users', uid);
   try {
     const snap = await getDoc(profileRef);
     const desk = Math.max(0, Math.min(18, Number(context.deskHoursPerDay) || 8));
@@ -237,7 +285,7 @@ export async function saveCheckupToFirestore(
   };
 
   try {
-    await setDoc(doc(db, 'users', uid, 'checkups', safeId), payload);
+    await setDoc(doc(requireFirestore(), 'users', uid, 'checkups', safeId), payload);
     return safeId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, checkupPath);
@@ -247,12 +295,13 @@ export async function saveCheckupToFirestore(
 export async function loadUserCheckups(uid: string): Promise<HealthCheckupReport[]> {
   const listPath = `users/${uid}/checkups`;
   try {
-    const profileSnap = await getDoc(doc(db, 'users', uid));
+    const firestore = requireFirestore();
+    const profileSnap = await getDoc(doc(firestore, 'users', uid));
     if (!profileSnap.exists()) {
       return [];
     }
     const q = query(
-      collection(db, 'users', uid, 'checkups'),
+      collection(firestore, 'users', uid, 'checkups'),
       where('uid', '==', uid),
       orderBy('reportDate', 'desc'),
       limit(20),
@@ -297,7 +346,7 @@ export async function updateCheckupCuisineOrNote(
   },
 ): Promise<void> {
   const docPath = `users/${uid}/checkups/${checkupId}`;
-  const docRef = doc(db, 'users', uid, 'checkups', checkupId);
+  const docRef = doc(requireFirestore(), 'users', uid, 'checkups', checkupId);
   try {
     if (updates.preferredCuisine && updates.dietaryPattern && updates.nutritionSwaps) {
       await updateDoc(docRef, {
@@ -321,7 +370,7 @@ export async function updateCheckupCuisineOrNote(
 export async function deleteCheckupFromFirestore(uid: string, checkupId: string): Promise<void> {
   const docPath = `users/${uid}/checkups/${checkupId}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'checkups', checkupId));
+    await deleteDoc(doc(requireFirestore(), 'users', uid, 'checkups', checkupId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, docPath);
   }

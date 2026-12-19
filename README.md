@@ -18,7 +18,8 @@ SwasthLens decodes dense, multi-page annual corporate diagnostic blood test PDFs
 
 ```bash
 npm install
-# Ensure GEMINI_API_KEY is set in environment / Settings > Secrets
+cp .env.example .env
+# Populate GEMINI_API_KEY, VITE_GOOGLE_MAPS_API_KEY, and VITE_FIREBASE_* in .env
 npm run dev
 # Open http://localhost:3000
 ```

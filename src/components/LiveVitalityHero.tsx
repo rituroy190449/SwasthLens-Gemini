@@ -114,19 +114,48 @@ export function LiveVitalityHero({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    let isUnmounted = false;
+    let resizeRafId = 0;
+
     const updateCanvasBounds = () => {
       const rect = container.getBoundingClientRect();
       const width = Math.max(280, Math.floor(rect.width));
       const height = Math.max(235, Math.floor(rect.height));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
+      const targetWidth = Math.round(width * dpr);
+      const targetHeight = Math.round(height * dpr);
+
+      if (
+        canvas.width === targetWidth &&
+        canvas.height === targetHeight &&
+        sizeRef.current.width === width &&
+        sizeRef.current.height === height &&
+        sizeRef.current.dpr === dpr
+      ) {
+        return;
+      }
+
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
       sizeRef.current = { width, height, dpr };
     };
 
     updateCanvasBounds();
-    const resizeObserver = new ResizeObserver(() => updateCanvasBounds());
-    resizeObserver.observe(container);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (resizeRafId) {
+              window.cancelAnimationFrame(resizeRafId);
+            }
+            resizeRafId = window.requestAnimationFrame(() => {
+              resizeRafId = 0;
+              if (!isUnmounted) {
+                updateCanvasBounds();
+              }
+            });
+          })
+        : null;
+    resizeObserver?.observe(container);
 
     const intersectionObserver =
       typeof IntersectionObserver !== 'undefined'
@@ -143,7 +172,6 @@ export function LiveVitalityHero({
 
     let rafId = 0;
     let frameTimerId: ReturnType<typeof setTimeout> | null = null;
-    let isUnmounted = false;
     let lastTimestamp = performance.now();
     let elapsedSeconds = 0;
 
@@ -534,8 +562,11 @@ export function LiveVitalityHero({
       if (frameTimerId !== null) {
         clearTimeout(frameTimerId);
       }
+      if (resizeRafId) {
+        window.cancelAnimationFrame(resizeRafId);
+      }
       window.cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
+      resizeObserver?.disconnect();
       intersectionObserver?.disconnect();
     };
   }, []);
@@ -625,7 +656,7 @@ export function LiveVitalityHero({
           ref={containerRef}
           data-motion-state={isMotionPaused ? 'paused' : 'running'}
           data-visualizer-mode={mode}
-          className="lg:col-span-7 relative min-h-[245px] sm:min-h-[275px] bg-[#070E1D]"
+          className="lg:col-span-7 relative min-h-[245px] sm:min-h-[275px] overflow-hidden bg-[#070E1D]"
         >
           <canvas
             ref={canvasRef}
@@ -633,7 +664,7 @@ export function LiveVitalityHero({
             onPointerMove={handlePointerMove}
             onPointerLeave={handlePointerLeave}
             aria-label="Real-time animated visualization of your blood test markers and body systems"
-            className="block w-full h-full cursor-crosshair"
+            className="absolute inset-0 block w-full h-full cursor-crosshair"
           />
 
           {/* Top Controls Overlay: Mode Switch + Play/Pause */}
