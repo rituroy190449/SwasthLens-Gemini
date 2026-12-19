@@ -2,7 +2,7 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   getAuth,
-  onAuthStateChanged,
+  onAuthStateChanged as firebaseOnAuthStateChanged,
   signInWithPopup,
   signOut,
   type Auth,
@@ -51,24 +51,53 @@ const localConfigModules = import.meta.glob<{ default: FirebaseAppletConfig }>(
 );
 const localConfig: FirebaseAppletConfig = Object.values(localConfigModules)[0]?.default ?? {};
 
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || localConfig.apiKey || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || localConfig.authDomain || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || localConfig.projectId || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || localConfig.storageBucket || '',
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || localConfig.messagingSenderId || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || localConfig.appId || '',
+function hasValidConfig(cfg: FirebaseAppletConfig): boolean {
+  const apiKey = (cfg.apiKey || '').trim();
+  const projectId = (cfg.projectId || '').trim();
+  const appId = (cfg.appId || '').trim();
+  const authDomain = (cfg.authDomain || '').trim();
+  return (
+    apiKey.startsWith('AIza') &&
+    apiKey.length >= 25 &&
+    projectId.length > 0 &&
+    !projectId.startsWith('MY_') &&
+    appId.includes(':') &&
+    authDomain.includes('.')
+  );
+}
+
+const envConfig: FirebaseAppletConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  firestoreDatabaseId: import.meta.env.VITE_FIREBASE_DATABASE_ID,
 };
 
-const firestoreDatabaseId =
-  import.meta.env.VITE_FIREBASE_DATABASE_ID || localConfig.firestoreDatabaseId || '(default)';
+const activeConfig: FirebaseAppletConfig | null = hasValidConfig(envConfig)
+  ? envConfig
+  : hasValidConfig(localConfig)
+    ? localConfig
+    : null;
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId,
-);
+const firebaseConfig = activeConfig
+  ? {
+      apiKey: activeConfig.apiKey || '',
+      authDomain: activeConfig.authDomain || '',
+      projectId: activeConfig.projectId || '',
+      storageBucket: activeConfig.storageBucket || '',
+      messagingSenderId: activeConfig.messagingSenderId || '',
+      appId: activeConfig.appId || '',
+    }
+  : null;
 
-const app: FirebaseApp | null = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
+const firestoreDatabaseId = activeConfig?.firestoreDatabaseId?.trim() || '(default)';
+
+export const isFirebaseConfigured = Boolean(firebaseConfig);
+
+const app: FirebaseApp | null = firebaseConfig ? initializeApp(firebaseConfig) : null;
 export const db: Firestore | null = app ? getFirestore(app, firestoreDatabaseId) : null;
 export const auth: Auth | null = app ? getAuth(app) : null;
 const googleProvider = new GoogleAuthProvider();
@@ -149,7 +178,18 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-export { onAuthStateChanged, type User };
+export type { User };
+
+export function onAuthStateChanged(
+  authInstance: Auth | null,
+  callback: (user: User | null) => void,
+): () => void {
+  if (!authInstance) {
+    callback(null);
+    return () => {};
+  }
+  return firebaseOnAuthStateChanged(authInstance, callback);
+}
 
 export async function signInWithGoogle(): Promise<User> {
   if (!auth) {

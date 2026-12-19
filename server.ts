@@ -801,6 +801,8 @@ async function startServer() {
   const app = createApp();
   const port = Number(process.env.PORT) || 3000;
 
+  const distPath = path.resolve(__dirname, 'dist');
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -809,7 +811,6 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distPath, 'index.html'));

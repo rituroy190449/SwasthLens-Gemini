@@ -1,0 +1,11 @@
+node_modules
+dist
+.git
+.env
+.env.*
+!.env.example
+firebase-applet-config.json
+.gmp_cache
+.aistudio
+python_adk
+*.log
