@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root,
+html[data-font="calibri"] {
+  --app-font-family: "Calibri", "Carlito", "Segoe UI", Arial, sans-serif;
+}
+
+html[data-font="sans"] {
+  --app-font-family: "Public Sans", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+}
+
+html[data-font="times"] {
+  --app-font-family: "Times New Roman", "Tinos", Times, Georgia, serif;
+}
+
+@theme {
+  --font-display: var(--app-font-family);
+  --font-sans: var(--app-font-family);
+  --font-mono: var(--app-font-family);
+}
+
+@layer base {
+  html[data-font="calibri"],
+  html[data-font="times"] {
+    font-size: 18px;
+  }
+
+  html[data-font="sans"] {
+    font-size: 17.5px;
+  }
+
+  body {
+    line-height: 1.6;
+  }
+
+  body,
+  button,
+  input,
+  select,
+  textarea,
+  svg text {
+    font-family: var(--app-font-family);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--app-font-family);
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-family: var(--app-font-family) !important;
+  }
+}

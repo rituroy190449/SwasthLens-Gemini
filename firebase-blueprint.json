@@ -1,0 +1,199 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII preventive-wellness preferences for an authenticated SwasthLens user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID matching document userId.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preferredCuisine": {
+          "type": "string",
+          "description": "Selected global or regional dietary cuisine context.",
+          "enum": [
+            "south_asian",
+            "mediterranean",
+            "east_asian",
+            "latin_american",
+            "middle_eastern",
+            "western_plant"
+          ],
+          "maxLength": 40
+        },
+        "dietaryPattern": {
+          "type": "string",
+          "description": "Dietary pattern preference.",
+          "enum": ["omnivore", "vegetarian", "vegan", "pescatarian"],
+          "maxLength": 30
+        },
+        "deskHoursPerDay": {
+          "type": "number",
+          "description": "Average daily sedentary desk hours (0 to 18)."
+        },
+        "sleepHoursPerDay": {
+          "type": "number",
+          "description": "Average daily sleep hours (3 to 14)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "preferredCuisine",
+        "dietaryPattern",
+        "deskHoursPerDay",
+        "sleepHoursPerDay",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HealthCheckup": {
+      "title": "HealthCheckup",
+      "description": "Normalized, PII-redacted biomarker snapshot and clinical reasoning output (raw PDFs never stored).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the checkup owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportDate": {
+          "type": "string",
+          "description": "ISO date string (YYYY-MM-DD) of sample collection.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "labProviderLabel": {
+          "type": "string",
+          "description": "Redacted generic diagnostic lab name without accession IDs or patient PII.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "overallTier": {
+          "type": "string",
+          "description": "Highest aggregate preventive risk tier across panels.",
+          "enum": ["optimal", "lifestyle_drift", "doctor_consult"],
+          "maxLength": 30
+        },
+        "urgentFlag": {
+          "type": "boolean",
+          "description": "True when any biomarker crosses an urgent panic threshold requiring immediate medical consultation."
+        },
+        "summaryHeadline": {
+          "type": "string",
+          "description": "Concise clinical workflow summary headline.",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "preferredCuisine": {
+          "type": "string",
+          "description": "Cuisine profile active when nutritional swaps were generated.",
+          "enum": [
+            "south_asian",
+            "mediterranean",
+            "east_asian",
+            "latin_american",
+            "middle_eastern",
+            "western_plant"
+          ],
+          "maxLength": 40
+        },
+        "dietaryPattern": {
+          "type": "string",
+          "description": "Dietary pattern active during checkup decoding.",
+          "enum": ["omnivore", "vegetarian", "vegan", "pescatarian"],
+          "maxLength": 30
+        },
+        "deskHoursPerDay": {
+          "type": "number",
+          "description": "Reported daily desk hours during checkup."
+        },
+        "sleepHoursPerDay": {
+          "type": "number",
+          "description": "Reported daily sleep hours during checkup."
+        },
+        "symptoms": {
+          "type": "array",
+          "description": "Bounded list (max 15) of self-reported daily symptom strings."
+        },
+        "biomarkers": {
+          "type": "array",
+          "description": "Bounded list (1 to 60) of normalized biomarker maps."
+        },
+        "reasoningTrace": {
+          "type": "array",
+          "description": "Bounded list (1 to 12) of transparent clinical reasoning trace step maps."
+        },
+        "nutritionSwaps": {
+          "type": "array",
+          "description": "Bounded list (1 to 15) of culturally tailored food swap maps."
+        },
+        "doctorQuestions": {
+          "type": "array",
+          "description": "Bounded list (1 to 10) of prioritized physician consultation question strings."
+        },
+        "personalNote": {
+          "type": "string",
+          "description": "Optional user-editable note for their physician appointment.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp of checkup save."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "uid",
+        "reportDate",
+        "labProviderLabel",
+        "overallTier",
+        "urgentFlag",
+        "summaryHeadline",
+        "preferredCuisine",
+        "dietaryPattern",
+        "deskHoursPerDay",
+        "sleepHoursPerDay",
+        "symptoms",
+        "biomarkers",
+        "reasoningTrace",
+        "nutritionSwaps",
+        "doctorQuestions",
+        "personalNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Owner-isolated user preference profile containing zero PII."
+    },
+    "/users/{userId}/checkups/{checkupId}": {
+      "schema": "HealthCheckup",
+      "description": "Owner-isolated structured annual lab checkup history for year-over-year health drift tracking."
+    }
+  }
+}

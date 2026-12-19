@@ -1,0 +1,6 @@
+{
+  "name": "SwasthLens",
+  "description": "Autonomous preventive-wellness clinical workflow agent that decodes multi-year diagnostic blood test PDFs into transparent reasoning traces, regional nutrition adjustments, interactive lifestyle simulations, and a one-page Doctor Consultation Brief.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
